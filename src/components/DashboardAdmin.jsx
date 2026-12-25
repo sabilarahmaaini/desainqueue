@@ -61,7 +61,7 @@ function StatusBadge({ status }) {
 
 function Sidebar({ menuAktif, setMenuAktif }) {
   return (
-    <aside className="flex w-full shrink-0 flex-col rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm lg:sticky lg:top-[82px] lg:min-h-[calc(100vh-105px)] lg:w-[235px]">
+    <aside className="flex w-full shrink-0 flex-col rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm lg:sticky lg:top-[82px] lg:h-[calc(100vh-105px)] lg:min-h-[calc(100vh-105px)] lg:self-start lg:w-[235px]">
       <div className="mb-4 border-b border-slate-100 px-2 pb-4">
         <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-600">
           Menu Utama
@@ -576,7 +576,7 @@ export default function DashboardAdmin() {
   }
 
   return (
-    <div className="flex flex-col gap-4 font-sans lg:flex-row lg:items-stretch">
+    <div className="flex flex-col gap-4 font-sans lg:flex-row lg:items-start">
       <Sidebar
         menuAktif={menuAktif}
         setMenuAktif={(menu) => {
