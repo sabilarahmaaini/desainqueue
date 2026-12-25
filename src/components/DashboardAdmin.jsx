@@ -28,6 +28,7 @@ const MENU = [
 
 const formatTanggal = (tanggal) => {
   if (!tanggal) return '-'
+
   return new Date(tanggal).toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'short',
@@ -44,6 +45,7 @@ const statusClass = (status) => {
     Revisi: 'border-rose-200 bg-rose-50 text-rose-700',
     Selesai: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   }
+
   return styles[status] || 'border-slate-200 bg-slate-50 text-slate-600'
 }
 
@@ -80,6 +82,7 @@ function Sidebar({ menuAktif, setMenuAktif }) {
           >
             <span className="w-5 text-center text-base">{menu.icon}</span>
             <span className="min-w-0">{menu.label}</span>
+
             {menuAktif === menu.id && (
               <span className="ml-auto hidden text-xs lg:block">●</span>
             )}
@@ -104,6 +107,7 @@ function StatCard({ label, value, icon, color }) {
         <p className="text-[11px] font-medium text-slate-500">{label}</p>
         <span className={`text-base ${color}`}>{icon}</span>
       </div>
+
       <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-800">
         {value}
       </p>
@@ -157,9 +161,11 @@ function TabelPesanan({
                     #{order.nomor_antrean}
                   </td>
                 )}
+
                 <td className="px-4 py-3 font-semibold text-sky-700">
                   {order.kode_tiket || '-'}
                 </td>
+
                 <td className="px-4 py-3">
                   <p className="font-semibold text-slate-700">
                     {order.judul_desain || '-'}
@@ -168,15 +174,19 @@ function TabelPesanan({
                     {order.catatan || 'Tidak ada catatan'}
                   </p>
                 </td>
+
                 <td className="px-4 py-3 text-slate-600">
                   {order.jenis_desain || '-'}
                 </td>
+
                 <td className="px-4 py-3 whitespace-nowrap text-slate-500">
                   {formatTanggal(order.created_at)}
                 </td>
+
                 <td className="px-4 py-3">
                   <StatusBadge status={order.status} />
                 </td>
+
                 {tampilkanAksi && (
                   <td className="px-4 py-3 text-right">
                     <button
@@ -206,21 +216,25 @@ export default function DashboardAdmin() {
 
   const [previewInputs, setPreviewInputs] = useState({})
   const [statusInputs, setStatusInputs] = useState({})
-
-  // Menyimpan ID pesanan yang sedang diedit
   const [editingIds, setEditingIds] = useState({})
   const [savingId, setSavingId] = useState(null)
 
-  const [pesan, setPesan] = useState({ teks: '', tipe: '' })
+  const [pesan, setPesan] = useState({
+    teks: '',
+    tipe: '',
+  })
 
   const tampilPesan = (teks, tipe = 'success') => {
     setPesan({ teks, tipe })
+
     window.clearTimeout(tampilPesan.timer)
+
     tampilPesan.timer = window.setTimeout(() => {
       setPesan({ teks: '', tipe: '' })
     }, 3500)
   }
 
+  // Mengambil semua pesanan dari Supabase
   const ambilOrders = async () => {
     const { data, error } = await supabase
       .from('orders')
@@ -228,12 +242,13 @@ export default function DashboardAdmin() {
       .order('created_at', { ascending: false })
 
     if (error) {
-      console.error(error)
-      tampilPesan('Gagal mengambil data pesanan.', 'error')
-      return
+      console.error('Gagal mengambil pesanan:', error)
+      tampilPesan('Gagal mengambil data pesanan: ' + error.message, 'error')
+      throw error
     }
 
     const daftar = data || []
+
     setOrders(daftar)
 
     const previews = {}
@@ -244,16 +259,35 @@ export default function DashboardAdmin() {
       statuses[order.id] = order.status || 'Menunggu'
     })
 
-    // Jangan menimpa input yang sedang diedit
-    setPreviewInputs((prev) => ({ ...previews, ...Object.fromEntries(
-      Object.keys(editingIds).filter((id) => editingIds[id]).map((id) => [id, prev[id] ?? previews[id] ?? ''])
-    ) }))
+    // Pertahankan nilai input untuk pesanan yang masih diedit
+    setPreviewInputs((prev) => {
+      const hasil = { ...previews }
 
-    setStatusInputs((prev) => ({ ...statuses, ...Object.fromEntries(
-      Object.keys(editingIds).filter((id) => editingIds[id]).map((id) => [id, prev[id] ?? statuses[id] ?? 'Menunggu'])
-    ) }))
+      Object.keys(editingIds).forEach((id) => {
+        if (editingIds[id]) {
+          hasil[id] = prev[id] ?? previews[id] ?? ''
+        }
+      })
+
+      return hasil
+    })
+
+    setStatusInputs((prev) => {
+      const hasil = { ...statuses }
+
+      Object.keys(editingIds).forEach((id) => {
+        if (editingIds[id]) {
+          hasil[id] = prev[id] ?? statuses[id] ?? 'Menunggu'
+        }
+      })
+
+      return hasil
+    })
+
+    return daftar
   }
 
+  // Mengambil data pelanggan
   const ambilPelanggan = async () => {
     const { data, error } = await supabase
       .from('profiles')
@@ -262,18 +296,28 @@ export default function DashboardAdmin() {
       .order('created_at', { ascending: false })
 
     if (error) {
-      console.error(error)
-      tampilPesan('Gagal mengambil data pelanggan.', 'error')
-      return
+      console.error('Gagal mengambil pelanggan:', error)
+      tampilPesan('Gagal mengambil data pelanggan: ' + error.message, 'error')
+      throw error
     }
 
     setPelanggan(data || [])
   }
 
+  // Memuat seluruh data dashboard
   const muatData = async () => {
     setLoading(true)
-    await Promise.all([ambilOrders(), ambilPelanggan()])
-    setLoading(false)
+
+    try {
+      await Promise.all([
+        ambilOrders(),
+        ambilPelanggan(),
+      ])
+    } catch (error) {
+      console.error('Gagal memuat dashboard:', error)
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -283,8 +327,16 @@ export default function DashboardAdmin() {
       .channel('admin-orders-dashboard')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => ambilOrders()
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+        },
+        () => {
+          ambilOrders().catch((error) => {
+            console.error('Gagal memperbarui pesanan realtime:', error)
+          })
+        }
       )
       .subscribe()
 
@@ -294,41 +346,65 @@ export default function DashboardAdmin() {
     }
   }, [])
 
+  // Daftar antrean aktif
   const pesananAktif = useMemo(() => {
     return orders
-      .filter((order) => STATUS_AKTIF.includes(order.status || 'Menunggu'))
-      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      .filter((order) =>
+        STATUS_AKTIF.includes(order.status || 'Menunggu')
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.created_at) - new Date(b.created_at)
+      )
       .map((order, index) => ({
         ...order,
         nomor_antrean: index + 1,
       }))
   }, [orders])
 
+  // Statistik dashboard
   const statistik = useMemo(() => ({
     total: orders.length,
-    menunggu: orders.filter((o) => o.status === 'Menunggu').length,
-    proses: orders.filter((o) =>
-      ['Diterima', 'Diproses', 'Menunggu Review', 'Revisi'].includes(o.status)
+
+    menunggu: orders.filter(
+      (order) => order.status === 'Menunggu'
     ).length,
-    selesai: orders.filter((o) => o.status === 'Selesai').length,
+
+    proses: orders.filter((order) =>
+      [
+        'Diterima',
+        'Diproses',
+        'Menunggu Review',
+        'Revisi',
+      ].includes(order.status)
+    ).length,
+
+    selesai: orders.filter(
+      (order) => order.status === 'Selesai'
+    ).length,
   }), [orders])
 
   const pesananTerbaru = orders.slice(0, 5)
 
+  // Pencarian dan filter pesanan
   const pesananTersaring = orders.filter((order) => {
     const cocokStatus =
       filterStatus === 'Semua' || order.status === filterStatus
 
     const kata = search.toLowerCase()
+
     const cocokSearch = [
       order.kode_tiket,
       order.judul_desain,
       order.jenis_desain,
-    ].some((item) => (item || '').toLowerCase().includes(kata))
+    ].some((item) =>
+      (item || '').toLowerCase().includes(kata)
+    )
 
     return cocokStatus && cocokSearch
   })
 
+  // Pencarian pelanggan
   const pelangganTersaring = pelanggan.filter((user) =>
     (user.nama || '').toLowerCase().includes(search.toLowerCase())
   )
@@ -336,7 +412,7 @@ export default function DashboardAdmin() {
   const jumlahPesananPelanggan = (userId) =>
     orders.filter((order) => order.user_id === userId).length
 
-  // Klik Edit: buka kolom agar bisa diubah
+  // Membuka mode edit
   const mulaiEdit = (order) => {
     setPreviewInputs((prev) => ({
       ...prev,
@@ -354,54 +430,114 @@ export default function DashboardAdmin() {
     }))
   }
 
-  // Simpan perubahan ke Supabase
+  // Menyimpan perubahan pesanan
   const simpanPesanan = async (order) => {
-    const statusBaru = statusInputs[order.id] || order.status || 'Menunggu'
-    const previewBaru = (previewInputs[order.id] || '').trim() || null
+    if (savingId) return
 
+    const statusBaru =
+      statusInputs[order.id] || order.status || 'Menunggu'
+
+    const previewBaru =
+      (previewInputs[order.id] || '').trim() || null
+
+    // Validasi status
+    if (!DAFTAR_STATUS.includes(statusBaru)) {
+      tampilPesan('Status pesanan tidak valid.', 'error')
+      return
+    }
+
+    // Validasi link preview
     if (previewBaru) {
       try {
         const url = new URL(previewBaru)
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+
+        if (!['http:', 'https:'].includes(url.protocol)) {
+          throw new Error('URL tidak valid')
+        }
       } catch {
-        tampilPesan('Link preview harus berupa URL yang valid.', 'error')
+        tampilPesan(
+          'Link preview harus berupa URL valid yang diawali https:// atau http://.',
+          'error'
+        )
         return
       }
     }
 
     setSavingId(order.id)
 
-    const { error } = await supabase
-      .from('orders')
-      .update({
-        status: statusBaru,
-        link_preview: previewBaru,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', order.id)
+    try {
+      // Update sekaligus meminta data hasil update dari Supabase.
+      // Ini penting agar tidak menganggap berhasil jika tidak ada baris yang berubah.
+      const { data, error } = await supabase
+        .from('orders')
+        .update({
+          status: statusBaru,
+          link_preview: previewBaru,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', order.id)
+        .select('id, status, link_preview')
+        .maybeSingle()
 
-    if (error) {
+      if (error) {
+        throw error
+      }
+
+      // Jika tidak ada baris yang dikembalikan, update belum terbukti berhasil.
+      if (!data) {
+        throw new Error(
+          'Data pesanan tidak berhasil diperbarui. Periksa izin RLS Supabase atau pastikan pesanan masih tersedia.'
+        )
+      }
+
+      // Perbarui data di tampilan berdasarkan hasil dari database
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                status: data.status,
+                link_preview: data.link_preview || '',
+                updated_at: new Date().toISOString(),
+              }
+            : item
+        )
+      )
+
+      setPreviewInputs((prev) => ({
+        ...prev,
+        [order.id]: data.link_preview || '',
+      }))
+
+      setStatusInputs((prev) => ({
+        ...prev,
+        [order.id]: data.status || 'Menunggu',
+      }))
+
+      // Tutup mode edit setelah update benar-benar berhasil
+      setEditingIds((prev) => ({
+        ...prev,
+        [order.id]: false,
+      }))
+
+      tampilPesan('Perubahan pesanan berhasil disimpan!', 'success')
+
+      // Ambil ulang data terbaru dari database
+      await ambilOrders()
+    } catch (error) {
       console.error('Gagal menyimpan pesanan:', error)
-      setSavingId(null)
+
+      // Mode edit tetap terbuka agar pengguna dapat mencoba kembali
       tampilPesan(
         error.message || 'Gagal menyimpan perubahan pesanan.',
         'error'
       )
-      return
+    } finally {
+      setSavingId(null)
     }
-
-    // Tutup mode edit setelah data berhasil disimpan
-    setEditingIds((prev) => ({
-      ...prev,
-      [order.id]: false,
-    }))
-
-    setSavingId(null)
-    tampilPesan('Perubahan pesanan berhasil disimpan.')
-
-    await ambilOrders()
   }
 
+  // Membuka pesanan dari tabel ringkasan atau antrean
   const bukaKelola = (order) => {
     setMenuAktif('pesanan')
     setSearch(order.kode_tiket || '')
@@ -428,14 +564,17 @@ export default function DashboardAdmin() {
       />
 
       <main className="min-w-0 flex-1 space-y-4">
+        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-sky-600">
               DesainQueue / Admin
             </p>
+
             <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-800">
               {MENU.find((m) => m.id === menuAktif)?.label}
             </h1>
+
             <p className="mt-1 text-[11px] text-slate-500">
               Pantau antrean dan kelola pesanan desain pelanggan.
             </p>
@@ -449,6 +588,7 @@ export default function DashboardAdmin() {
           </button>
         </div>
 
+        {/* Notifikasi */}
         {pesan.teks && (
           <div
             role="alert"
@@ -462,23 +602,51 @@ export default function DashboardAdmin() {
           </div>
         )}
 
+        {/* RINGKASAN */}
         {menuAktif === 'ringkasan' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <StatCard label="Total Pesanan" value={statistik.total} icon="▤" color="text-sky-600" />
-              <StatCard label="Menunggu" value={statistik.menunggu} icon="◷" color="text-amber-500" />
-              <StatCard label="Sedang Dikerjakan" value={statistik.proses} icon="✎" color="text-blue-600" />
-              <StatCard label="Selesai" value={statistik.selesai} icon="✓" color="text-emerald-600" />
+              <StatCard
+                label="Total Pesanan"
+                value={statistik.total}
+                icon="▤"
+                color="text-sky-600"
+              />
+
+              <StatCard
+                label="Menunggu"
+                value={statistik.menunggu}
+                icon="◷"
+                color="text-amber-500"
+              />
+
+              <StatCard
+                label="Sedang Dikerjakan"
+                value={statistik.proses}
+                icon="✎"
+                color="text-blue-600"
+              />
+
+              <StatCard
+                label="Selesai"
+                value={statistik.selesai}
+                icon="✓"
+                color="text-emerald-600"
+              />
             </div>
 
             <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/75 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-800">Pesanan Terbaru</h2>
+                  <h2 className="text-sm font-bold text-slate-800">
+                    Pesanan Terbaru
+                  </h2>
+
                   <p className="mt-1 text-[11px] text-slate-400">
                     Lima pesanan terakhir yang masuk.
                   </p>
                 </div>
+
                 <button
                   onClick={() => setMenuAktif('pesanan')}
                   className="text-[11px] font-semibold text-sky-700 hover:underline"
@@ -486,13 +654,24 @@ export default function DashboardAdmin() {
                   Lihat semua →
                 </button>
               </div>
-              <TabelPesanan data={pesananTerbaru} tampilkanAksi onKelola={bukaKelola} />
+
+              <TabelPesanan
+                data={pesananTerbaru}
+                tampilkanAksi
+                onKelola={bukaKelola}
+              />
             </section>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200/80 bg-white/75 p-4 shadow-sm">
-                <p className="text-[11px] font-medium text-slate-500">Total Pelanggan</p>
-                <p className="mt-1 text-2xl font-bold text-slate-800">{pelanggan.length}</p>
+                <p className="text-[11px] font-medium text-slate-500">
+                  Total Pelanggan
+                </p>
+
+                <p className="mt-1 text-2xl font-bold text-slate-800">
+                  {pelanggan.length}
+                </p>
+
                 <button
                   onClick={() => setMenuAktif('pelanggan')}
                   className="mt-2 text-[11px] font-semibold text-sky-700 hover:underline"
@@ -502,8 +681,14 @@ export default function DashboardAdmin() {
               </div>
 
               <div className="rounded-xl border border-slate-200/80 bg-white/75 p-4 shadow-sm">
-                <p className="text-[11px] font-medium text-slate-500">Antrean Aktif</p>
-                <p className="mt-1 text-2xl font-bold text-amber-600">{pesananAktif.length}</p>
+                <p className="text-[11px] font-medium text-slate-500">
+                  Antrean Aktif
+                </p>
+
+                <p className="mt-1 text-2xl font-bold text-amber-600">
+                  {pesananAktif.length}
+                </p>
+
                 <button
                   onClick={() => setMenuAktif('antrian')}
                   className="mt-2 text-[11px] font-semibold text-sky-700 hover:underline"
@@ -515,27 +700,42 @@ export default function DashboardAdmin() {
           </div>
         )}
 
+        {/* ANTRIAN */}
         {menuAktif === 'antrian' && (
           <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/75 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
               <div>
-                <h2 className="text-sm font-bold text-slate-800">Antrian Desain Aktif</h2>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Antrian Desain Aktif
+                </h2>
+
                 <p className="mt-1 text-[11px] text-slate-400">
                   Urutan dihitung berdasarkan waktu pesanan masuk. Pesanan selesai tidak masuk antrean.
                 </p>
               </div>
+
               <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-bold text-amber-700">
                 {pesananAktif.length} antrean
               </span>
             </div>
-            <TabelPesanan data={pesananAktif} pakaiAntrean tampilkanAksi onKelola={bukaKelola} />
+
+            <TabelPesanan
+              data={pesananAktif}
+              pakaiAntrean
+              tampilkanAksi
+              onKelola={bukaKelola}
+            />
           </section>
         )}
 
+        {/* KELOLA PESANAN */}
         {menuAktif === 'pesanan' && (
           <div className="space-y-3">
             <section className="rounded-xl border border-slate-200/80 bg-white/75 p-4 shadow-sm">
-              <h2 className="text-sm font-bold text-slate-800">Kelola Pesanan</h2>
+              <h2 className="text-sm font-bold text-slate-800">
+                Kelola Pesanan
+              </h2>
+
               <p className="mt-1 text-[11px] text-slate-400">
                 Perbarui status pengerjaan dan tautan preview desain.
               </p>
@@ -547,14 +747,18 @@ export default function DashboardAdmin() {
                   placeholder="Cari kode tiket atau judul desain..."
                   className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none transition focus:border-sky-400"
                 />
+
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-sky-400"
                 >
                   <option value="Semua">Semua Status</option>
+
                   {DAFTAR_STATUS.map((status) => (
-                    <option key={status} value={status}>{status}</option>
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -570,21 +774,34 @@ export default function DashboardAdmin() {
                 const sedangMenyimpan = savingId === order.id
 
                 return (
-                  <section key={order.id} className="rounded-xl border border-slate-200/80 bg-white/75 p-4 shadow-sm">
+                  <section
+                    key={order.id}
+                    className="rounded-xl border border-slate-200/80 bg-white/75 p-4 shadow-sm"
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-bold text-sky-700">{order.kode_tiket || '-'}</p>
-                        <h3 className="mt-1 text-sm font-bold text-slate-800">{order.judul_desain}</h3>
+                        <p className="text-[10px] font-bold text-sky-700">
+                          {order.kode_tiket || '-'}
+                        </p>
+
+                        <h3 className="mt-1 text-sm font-bold text-slate-800">
+                          {order.judul_desain}
+                        </h3>
+
                         <p className="mt-1 text-[11px] text-slate-500">
                           {order.jenis_desain || '-'} · {formatTanggal(order.created_at)}
                         </p>
                       </div>
+
                       <StatusBadge status={order.status} />
                     </div>
 
                     {order.catatan && (
                       <div className="mt-3 rounded-lg bg-slate-50 p-3">
-                        <p className="text-[10px] font-bold text-slate-500">Brief / Catatan</p>
+                        <p className="text-[10px] font-bold text-slate-500">
+                          Brief / Catatan
+                        </p>
+
                         <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">
                           {order.catatan}
                         </p>
@@ -604,8 +821,13 @@ export default function DashboardAdmin() {
 
                     {order.catatan_revisi && (
                       <div className="mt-3 rounded-lg border border-rose-100 bg-rose-50/70 p-3">
-                        <p className="text-[10px] font-bold text-rose-600">Catatan Revisi</p>
-                        <p className="mt-1 text-xs text-rose-700">{order.catatan_revisi}</p>
+                        <p className="text-[10px] font-bold text-rose-600">
+                          Catatan Revisi
+                        </p>
+
+                        <p className="mt-1 text-xs text-rose-700">
+                          {order.catatan_revisi}
+                        </p>
                       </div>
                     )}
 
@@ -614,17 +836,26 @@ export default function DashboardAdmin() {
                         <label className="mb-1.5 block text-[11px] font-semibold text-slate-600">
                           Status Pengerjaan
                         </label>
+
                         <select
                           disabled={!sedangEdit || sedangMenyimpan}
-                          value={statusInputs[order.id] ?? order.status ?? 'Menunggu'}
-                          onChange={(e) => setStatusInputs((prev) => ({
-                            ...prev,
-                            [order.id]: e.target.value,
-                          }))}
+                          value={
+                            statusInputs[order.id] ??
+                            order.status ??
+                            'Menunggu'
+                          }
+                          onChange={(e) =>
+                            setStatusInputs((prev) => ({
+                              ...prev,
+                              [order.id]: e.target.value,
+                            }))
+                          }
                           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-sky-400 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
                         >
                           {DAFTAR_STATUS.map((status) => (
-                            <option key={status} value={status}>{status}</option>
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -633,14 +864,17 @@ export default function DashboardAdmin() {
                         <label className="mb-1.5 block text-[11px] font-semibold text-slate-600">
                           Link Preview Desain
                         </label>
+
                         <input
                           type="url"
                           disabled={!sedangEdit || sedangMenyimpan}
                           value={previewInputs[order.id] ?? ''}
-                          onChange={(e) => setPreviewInputs((prev) => ({
-                            ...prev,
-                            [order.id]: e.target.value,
-                          }))}
+                          onChange={(e) =>
+                            setPreviewInputs((prev) => ({
+                              ...prev,
+                              [order.id]: e.target.value,
+                            }))
+                          }
                           placeholder="https://..."
                           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-sky-400 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
                         />
@@ -672,7 +906,9 @@ export default function DashboardAdmin() {
                           disabled={sedangMenyimpan}
                           className="rounded-lg bg-sky-600 px-4 py-2.5 text-[11px] font-bold text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {sedangMenyimpan ? 'Menyimpan...' : 'Simpan Perubahan'}
+                          {sedangMenyimpan
+                            ? 'Menyimpan...'
+                            : 'Simpan Perubahan'}
                         </button>
                       )}
                     </div>
@@ -683,15 +919,20 @@ export default function DashboardAdmin() {
           </div>
         )}
 
+        {/* DATA PELANGGAN */}
         {menuAktif === 'pelanggan' && (
           <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/75 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
               <div>
-                <h2 className="text-sm font-bold text-slate-800">Data Pelanggan</h2>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Data Pelanggan
+                </h2>
+
                 <p className="mt-1 text-[11px] text-slate-400">
                   Daftar akun pelanggan yang terdaftar.
                 </p>
               </div>
+
               <span className="rounded-full bg-sky-50 px-3 py-1.5 text-[10px] font-bold text-sky-700">
                 {pelanggan.length} pelanggan
               </span>
@@ -717,6 +958,7 @@ export default function DashboardAdmin() {
                     <th className="px-4 py-3 font-semibold">Akun</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-slate-100">
                   {pelangganTersaring.length === 0 ? (
                     <tr>
@@ -726,17 +968,26 @@ export default function DashboardAdmin() {
                     </tr>
                   ) : (
                     pelangganTersaring.map((user, index) => (
-                      <tr key={user.id} className="transition hover:bg-sky-50/40">
-                        <td className="px-4 py-3 text-slate-400">{index + 1}</td>
+                      <tr
+                        key={user.id}
+                        className="transition hover:bg-sky-50/40"
+                      >
+                        <td className="px-4 py-3 text-slate-400">
+                          {index + 1}
+                        </td>
+
                         <td className="px-4 py-3 font-semibold text-slate-700">
                           {user.nama || 'Pelanggan'}
                         </td>
+
                         <td className="px-4 py-3 text-slate-500">
                           {formatTanggal(user.created_at)}
                         </td>
+
                         <td className="px-4 py-3 text-slate-600">
                           {jumlahPesananPelanggan(user.id)} pesanan
                         </td>
+
                         <td className="px-4 py-3">
                           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
                             Pelanggan
